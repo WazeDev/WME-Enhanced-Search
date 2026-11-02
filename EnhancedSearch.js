@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name             WME Enhanced Search
 // @namespace        https://greasyfork.org/en/users/166843-wazedev
-// @version          2025.08.21.01
+// @version          2026.11.01.01
 // @description      Enhances the search box to parse WME PLs and URLs from other maps to move to the location & zoom
 // @author           WazeDev
 // @match            https://www.waze.com/editor*
@@ -13,6 +13,10 @@
 // @grant            GM_xmlhttpRequest
 // @grant            unsafeWindow
 // @connect          c.gle
+// @connect          goo.gl
+// @connect          google.com
+// @connect          maps.apple
+// @connect          maps.apple.com
 // @require          https://greasyfork.org/scripts/24851-wazewrap/code/WazeWrap.js
 // @require          https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js
 // @contributionURL  https://github.com/WazeDev/Thank-The-Authors
@@ -34,7 +38,7 @@
 
     const scriptName = 'Enhanced Search';
     const scriptId = 'enh-search';
-    const updateMessage = "Removing What3Words handling - free support is no longer offered.";
+    const updateMessage = '<p style="font-weight:600; margin:4px 0 0 0;">New</p><ul style="margin:2px 0 8px 0; padding-left:18px;"><li style="margin-bottom:3px;">Paste a <b>node</b>, <b>map comment</b> or <b>restricted area</b> ID to find and select it.</li><li style="margin-bottom:3px;"><b>Plus Codes</b> are decoded locally - short codes use the map center.</li><li style="margin-bottom:3px;">More map links: <b>Google</b> &amp; <b>Apple</b> short links, Yandex, HERE, Mapillary, Wikimapia, Zoom Earth, Mapy.cz, NaviExpert, Nexar, ArcGIS.</li><li style="margin-bottom:3px;">DOT/511 links: 511NY, 511LA, 511WI, WV511, NM Roads, PennDOT, MS 511, MiDrive, iDriveArkansas, DelDOT, TranStar, DriveTexas, NY Orthos, Roadworks.</li></ul><p style="font-weight:600; margin:4px 0 0 0;">Improved</p><ul style="margin:2px 0 8px 0; padding-left:18px;"><li style="margin-bottom:3px;">Segment, place, node, comment and restricted area IDs can be found when not loaded*.</li><li style="margin-bottom:3px;">Regex highlight stays active while panning.</li><li style="margin-bottom:3px;">Fixed Bing Maps links that failed to parse.</li></ul><p style="font-size:0.85em; opacity:0.75; margin:0;">* Places, nodes, comments and restricted areas need a location in their edit history.</p>';
 
     var searchBoxTarget = "#search-autocomplete";
 
@@ -83,17 +87,108 @@
         'bingurl': new RegExp('(?:http(?:s):\/\/)?(?:www)?bing\.com\/(?:.*?\/)?maps[-a-zA-Z0-9@:%_\+,.~#?&\/\/=]*'),
         'openstreetmapurl': new RegExp('(?:http(?:s):\/\/)?(?:www)?openstreetmap\.org\/(?:.*?\/)?#map[-a-zA-Z0-9@:%_\+,.~#?&\/\/=]*'),
         'openstreetmapurlold': new RegExp('(?:http(?:s):\\/\\/)?(?:www)?openstreetmap\\.org\\/index\\.html\\?mlat=(-?\\d*.\\d*)&mlon=(-?\\d*.\\d*)&zoom=(\\d+)'),
-        'pluscodeurl': new RegExp('(?:http(?:s):\\/\\/)?plus\\.codes\\/([a-zA-Z0-9+]*)'),
-        'place_mc_id': new RegExp('\d*\.\d*\.\d*', "ig"),
-        'segmentid': new RegExp('\d*'),
+        'pluscodeurl': new RegExp('(?:http(?:s):\\/\\/)?plus\\.codes\\/([a-zA-Z0-9+%]*)'),
+        'placeid': new RegExp('^\\s*\\d+\\.\\d+\\.\\d+\\s*$'),
+        'segmentid': new RegExp('^\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*$'),
         'mandrillappurl': new RegExp('(?:http(?:s):\/\/)?(?:www\.)?mandrillapp\.com\/(?:.*?\/)?www\.waze\.com[-a-zA-Z0-9@:%_\+,.~#?&\/\/=]*_(.*)', "ig"),
-        'pluscode': new RegExp('[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{0,2}'),
+        'pluscode': new RegExp('[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{0,7}'),
         'regexHighlight': new RegExp('^(\\/.*?\\/i?)'),
         'livemapshareurlold' : new RegExp('(?:http(?:s):\\/\\/)?www.waze\\.com\/ul\\?ll=(-?\\d*.\\d*)(?:(?:%2C)|,)(-?\\d*.\\d*).*'),
         'livemapshareurl' : new RegExp('(?:http(?:s):\\/\\/)?www.waze\\.com\/.*\\?latlng=(-?\\d*.\\d*)(?:(?:%2C)|,)(-?\\d*.\\d*).*'),
         'ohgo': new RegExp('(?:http(?:s):\\/\\/)?(?:www\\.)?ohgo\\.com\\/.*\\?lt=(-?\\d*.\\d*)&ln=(-?\\d*.\\d*)&z=(\\d+)'),
         'viewissue': new RegExp('(?:http(?:s):\\/\\/)?(?:www\\.)?c\\.gle\\/([-a-zA-Z0-9]*)'),
+        'gmapshorturl': new RegExp('(?:http(?:s):\\/\\/)?(?:maps\\.app\\.goo\\.gl|goo\\.gl\\/maps)\\/[-a-zA-Z0-9_]+'),
+        'appleshorturl': new RegExp('(?:http(?:s):\\/\\/)?maps\\.apple\\/[a-zA-Z]\\/[a-zA-Z0-9_-]+'),
+        'applemapurl': new RegExp('(?:http(?:s):\\/\\/)?maps\\.apple\\.com\\/[-a-zA-Z0-9@:%_\\+,.~#?&\\/=]*'),
+        'yandexurl': new RegExp('(?:http(?:s):\\/\\/)?(?:www\\.)?yandex\\.[a-z.]+\\/maps[-a-zA-Z0-9@:%_\\+,.~#?&\\/=]*'),
+        'hereurl': new RegExp('(?:http(?:s):\\/\\/)?(?:wego|share|www)\\.here\\.com\\/[-a-zA-Z0-9@:%_\\+,.~#?&\\/=]*'),
    };
+
+/* otherMaps
+   Links from other map sites (mostly the ones WME Open Other Maps opens) that carry plain lat/lon in the URL.
+   Each entry needs a name and a match regex for the site, plus ONE way to read the location:
+     lat / lon / zoom - separate regexes, each with one capture group (zoom is optional)
+     coords           - one regex with named groups (?<lat>) (?<lon>) and optionally (?<zoom>), for formats like #lat,lon,zoom
+     parse            - function(url) returning { lat, lon, zoom } for anything odder
+   zoomOffset is added to the site's zoom.  Links are URL-decoded before matching, so %2C etc. are already plain characters.
+   To add a site, copy an entry with the same URL layout and change the match regex.
+*/
+    const otherMaps = [
+        // general maps
+        { name: 'Mapillary', match: /mapillary\.com\/app/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lng=(-?\d+\.?\d*)/, zoom: /[?&]z=(\d+\.?\d*)/ },
+        { name: 'Wikimapia', match: /wikimapia\.org/i, lat: /[#&]lat=(-?\d+\.?\d*)/, lon: /[#&]lon=(-?\d+\.?\d*)/, zoom: /[#&]z=(\d+\.?\d*)/ },
+        { name: 'Yandex Map Editor', match: /n\.maps\.yandex\.[a-z.]+/i, coords: /[?&]ll=(?<lon>-?\d+\.?\d*),(?<lat>-?\d+\.?\d*)/, zoom: /[?&]z=(\d+\.?\d*)/ },
+        { name: 'Zoom Earth', match: /zoom\.earth/i, coords: /#(?<lat>-?\d+\.?\d*),(?<lon>-?\d+\.?\d*),(?<zoom>\d+\.?\d*)z/ },
+        { name: 'Mapy.cz', match: /mapy\.(?:cz|com)/i, lat: /[?&]y=(-?\d+\.?\d*)/, lon: /[?&]x=(-?\d+\.?\d*)/, zoom: /[?&]z=(\d+\.?\d*)/ },
+        { name: 'NaviExpert', match: /traffic\.naviexpert\.pl/i, coords: /[?&]cp=(?<lat>-?\d+\.?\d*),(?<lon>-?\d+\.?\d*),(?<zoom>\d+\.?\d*)/ },
+        { name: 'Nexar CityStream', match: /citystream\.getnexar\.com/i, lat: /"lat":(-?\d+\.?\d*)/, lon: /"lng":(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'ArcGIS', match: /arcgis\.com/i, coords: /[?&]center=(?<lon>-?\d+\.?\d*),(?<lat>-?\d+\.?\d*)/, zoom: /[?&]level=(\d+\.?\d*)/ },
+
+        // DOT / 511 sites
+        { name: '511 (NY, LA, WI)', match: /(?:511ny\.org|511la\.org|511wi\.gov)/i, lat: /[?&](?:latitude|lat)=(-?\d+\.?\d*)/i, lon: /[?&](?:longitude|lng)=(-?\d+\.?\d*)/i, zoom: /[?&]zoom=(\d+\.?\d*)/i }, //newer links use lat/lng, older latitude/longitude
+        { name: 'WV511', match: /wv511\.org/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lng=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'NM Roads', match: /nmroads\.com/i, lat: /[?&]Y=(-?\d+\.?\d*)/, lon: /[?&]X=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'PennDOT OneMap', match: /gis\.penndot\.(?:pa\.)?gov\/OneMap/i, lat: /[?&]latitude=(-?\d+\.?\d*)/i, lon: /[?&]longitude=(-?\d+\.?\d*)/i },
+        { name: 'MS 511', match: /mdottraffic\.com/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lon=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'MiDrive', match: /mdotjboss\.state\.mi\.us\/MiDrive/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lon=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'iDriveArkansas', match: /idrivearkansas\.com/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lon=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'DelDOT', match: /deldot\.gov\/map/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lon=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'Houston TranStar', match: /houstontranstar\.org/i, lat: /[?&]x=(-?\d+\.?\d*)/, lon: /[?&]y=(-?\d+\.?\d*)/, zoom: /[?&]z=(\d+\.?\d*)/ },
+        { name: 'DriveTexas', match: /drivetexas\.org/i, parse: function(url){
+            let m = url.match(/[?&]ll=(-?\d+\.?\d*),(-?\d+\.?\d*)/); //current links: ?ll=lon,lat&z=
+            if(m)
+                return { lon: m[1], lat: m[2], zoom: url.match(/[?&]z=(\d+\.?\d*)/)?.[1] };
+            m = url.match(/#\/(\d+\.?\d*)\/(-?\d+\.?\d*)\/(-?\d+\.?\d*)/); //older links: #/zoom/lat/lon, zoom 4 lower than standard
+            if(m)
+                return { lat: m[2], lon: m[3], zoom: +m[1] + 4 };
+            return null;
+        } },
+        { name: 'NY Orthos', match: /orthos\.dhses\.ny\.gov/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]long=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+        { name: 'Roadworks', match: /roadworks\.org/i, lat: /[?&]lat=(-?\d+\.?\d*)/, lon: /[?&]lng=(-?\d+\.?\d*)/, zoom: /[?&]zoom=(\d+\.?\d*)/ },
+    ];
+
+/* parseOtherMap
+   Checks the pasted text against the otherMaps table.  Jumps and returns true if a site matched and had coordinates.
+*/
+    function parseOtherMap(url){
+        let decoded = url;
+        try{
+            decoded = decodeURIComponent(url);
+        } catch(err){ } //not valid URI encoding - match against it as is
+
+        for(let i=0; i < otherMaps.length; i++){
+            const map = otherMaps[i];
+            if(!decoded.match(map.match))
+                continue;
+
+            let loc = null;
+            try{
+                if(map.parse)
+                    loc = map.parse(decoded);
+                else if(map.coords){
+                    const m = decoded.match(map.coords);
+                    if(m)
+                        loc = { lat: m.groups.lat, lon: m.groups.lon, zoom: m.groups.zoom ?? decoded.match(map.zoom)?.[1] };
+                }
+                else{
+                    const lat = decoded.match(map.lat), lon = decoded.match(map.lon);
+                    if(lat && lon)
+                        loc = { lat: lat[1], lon: lon[1], zoom: map.zoom ? decoded.match(map.zoom)?.[1] : null };
+                }
+            } catch(err){
+                console.log(err);
+            }
+
+            if(loc && loc.lat != null && loc.lon != null && !isNaN(+loc.lat) && !isNaN(+loc.lon)){
+                const zoom = loc.zoom ? Math.round(+loc.zoom) + (map.zoomOffset || 0) : 17;
+                jump4326(loc.lon, loc.lat, Math.max(12, Math.min(22, zoom)));
+                return true;
+            }
+            console.log(`ES: recognized a ${map.name} link but couldn't find coordinates in it`);
+            return false;
+        }
+        return false;
+    }
 
     function enhanceSearch(){
         $(`${searchBoxTarget}`)[0].removeEventListener('paste', readPaste, false);
@@ -111,6 +206,16 @@
         });
 
         $(`${searchBoxTarget}`).keyup(regexHighlight);
+
+        // WME clears the search box when it loses focus (clicking the map to pan).  While a regex highlight is active, put the
+        // regex back so the highlight keeps following the map and can still be cleared by clearing the box.
+        $(`${searchBoxTarget}`)[0].shadowRoot.querySelector('#text-input').addEventListener('blur', function(){
+            setTimeout(() => {
+                const input = $(`${searchBoxTarget}`)[0].shadowRoot.querySelector('#text-input');
+                if(activeRegexQuery && input.value !== activeRegexQuery)
+                    input.value = activeRegexQuery;
+            }, 100);
+        });
     }
 
     function onScreen(obj) {
@@ -118,10 +223,29 @@
         return turf.booleanIntersects(obj.geometry,bbPoly);
     }
 
+    // SDK Events.on returns a function that removes the handler - keep them so the highlight can stop listening
+    let highlightEventOffs = [];
+    function registerHighlightEvents(){
+        if(highlightEventOffs.length > 0)
+            return;
+        highlightEventOffs.push(wmeSDK.Events.on( { eventName: 'wme-map-move-end', eventHandler: regexHighlight } ));
+        highlightEventOffs.push(wmeSDK.Events.on( { eventName: 'wme-map-zoom-changed', eventHandler: regexHighlight } ));
+    }
+
+    function unregisterHighlightEvents(){
+        for(let i=0; i < highlightEventOffs.length; i++){
+            if(typeof highlightEventOffs[i] === 'function')
+                highlightEventOffs[i]();
+        }
+        highlightEventOffs = [];
+    }
+
     let placesHighlighted = { ids: [], objectType: "venue" };
     let segmentsHighlighted = { ids: [], objectType: "segment" };
+    let activeRegexQuery = ''; // the regex currently highlighted, so it can be restored when WME clears the box
     function regexHighlight(){
         let query = $(`${searchBoxTarget}`)[0].shadowRoot.querySelector('#text-input').value;
+        const rawQuery = query;
         if(query?.length > 0 && query.match(regexs.regexHighlight)){
             let highlights=[];
             let regexFlag = "";
@@ -134,10 +258,8 @@
 
             if(query.length < 2)
                 return;
-            WazeWrap.Events.unregister('moveend', window, regexHighlight);
-            WazeWrap.Events.register('moveend', window, regexHighlight);
-            WazeWrap.Events.unregister('zoomend', window, regexHighlight);
-            WazeWrap.Events.register('zoomend', window, regexHighlight);
+            activeRegexQuery = rawQuery;
+            registerHighlightEvents();
 
             placesHighlighted.ids = [];
             segmentsHighlighted.ids = [];
@@ -217,16 +339,14 @@
                 wmeSDK.Map.removeAllFeaturesFromLayer( { layerName: scriptName });
                 wmeSDK.Map.addFeaturesToLayer( { features: highlights, layerName: scriptName });
                 }
-            else {
+            else { //nothing matches on screen - keep listening so matches highlight when the map moves to them
                 wmeSDK.Map.removeAllFeaturesFromLayer({ layerName: scriptName });
-                WazeWrap.Events.unregister('moveend', window, regexHighlight);
-                WazeWrap.Events.unregister('zoomend', window, regexHighlight);
                 //$('#WMEES_regexCounts').remove();
                 }
         }
         else{
-            WazeWrap.Events.unregister('moveend', window, regexHighlight);
-            WazeWrap.Events.unregister('zoomend', window, regexHighlight);
+            activeRegexQuery = '';
+            unregisterHighlightEvents();
             wmeSDK.Map.removeAllFeaturesFromLayer({ layerName: scriptName });
             $('#WMEES_regexCounts').remove();
         }
@@ -255,8 +375,43 @@
                 onload: function(res) {
                     parsePaste(res.finalUrl);
                 },
-                onError: function(err) {
-                    console.error('ES req: ' + err); }
+                onerror: function(err) {
+                    console.error('ES req: ', err); }
+            });
+            processed = true;
+        }
+        else if(pasteVal.match(regexs.gmapshorturl)){
+            // maps.app.goo.gl share links redirect to the full Google Maps URL. Fetch to get the finalUrl and parse that.
+            // decodeURIComponent handles the EU consent redirect, which carries the maps URL in an encoded continue= param
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: pasteVal.match(regexs.gmapshorturl)[0],
+                onload: function(res) {
+                    console.log('ES short link resolved to: ' + res.finalUrl);
+                    parsePaste(decodeURIComponent(res.finalUrl));
+                },
+                onerror: function(err) {
+                    console.error('ES req: ', err); }
+            });
+            processed = true;
+        }
+        else if(pasteVal.match(regexs.appleshorturl)){
+            // maps.apple short links redirect to a maps.apple.com place URL.  Sometimes that has a coordinate= param, sometimes only
+            // a place-id - the place page includes place:location meta tags for link previews, so read those when the URL has no coordinates
+            GM_xmlhttpRequest({
+                method: 'GET',
+                url: pasteVal.match(regexs.appleshorturl)[0],
+                onload: function(res) {
+                    console.log('ES short link resolved to: ' + res.finalUrl);
+                    const lat = (res.responseText || '').match(/place:location:latitude"\s+content="(-?\d+\.?\d*)"/);
+                    const lon = (res.responseText || '').match(/place:location:longitude"\s+content="(-?\d+\.?\d*)"/);
+                    if(!res.finalUrl.match(/[?&](?:ll|coordinate|sll|center|q)=-?\d/) && lat && lon)
+                        jump4326(lon[1], lat[1], 18);
+                    else
+                        parsePaste(decodeURIComponent(res.finalUrl));
+                },
+                onerror: function(err) {
+                    console.error('ES req: ', err); }
             });
             processed = true;
         }
@@ -397,19 +552,41 @@
             processed = true;
         }
         else if(pasteVal.match(regexs.gmapurl)){
-            let zoom;
-            let params = pasteVal.split('@').pop().split(',');
-            zoom = parseInt(params[2]);
-            if (zoom > 50) { zoom = 18; } // if zoom arg is in meters, just use 18
-            zoom = (Math.max(12,Math.min(22,zoom)));
-            jump4326(params[1], params[0], zoom);
-            processed = true;
+            let zoom, lat, lon;
+            let place = pasteVal.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/); //place links carry the pin location separate from the viewport center
+            let query = pasteVal.match(/[?&](?:q|query|ll|center|destination)=(-?\d+\.\d+)(?:%2C|,)\s*(-?\d+\.\d+)/) //api=1 style links have no @
+                     || pasteVal.match(/\/maps\/(?:search|place)\/(-?\d+\.\d+)(?:%2C|,)(?:\s|\+|%20)*(-?\d+\.\d+)/); //shared pins resolve to /maps/search/lat,+lon
+            if(pasteVal.includes('@')){
+                let params = pasteVal.split('@').pop().split(',');
+                lat = params[0];
+                lon = params[1];
+                zoom = parseInt(params[2]);
+                if (zoom > 50) { zoom = 18; } // if zoom arg is in meters, just use 18
+            }
+            if(place){
+                lat = place[1];
+                lon = place[2];
+            }
+            else if(!lat && query){
+                lat = query[1];
+                lon = query[2];
+            }
+            if(lat && lon){
+                zoom = (Math.max(12,Math.min(22,zoom || 18)));
+                jump4326(lon, lat, zoom);
+                processed = true;
+            }
+            else
+                console.log('ES: no coordinates found in Google Maps URL ' + pasteVal);
         }
         else if(pasteVal.match(regexs.bingurl)){
-            let params = pasteVal.match(/&cp=(-?\d*.\d*)~(-?\d*.\d*)&lvl=(\d+)/);
-            let zoom = (Math.max(12,Math.min(22,(parseInt(params[3])))));
-            jump4326(params[2], params[1], zoom);
-            processed = true;
+            let params = pasteVal.match(/[?&]cp=(-?\d*\.\d*)(?:~|%7E)(-?\d*\.\d*)/i);
+            if(params){
+                let lvl = pasteVal.match(/[?&]lvl=(\d+)/);
+                let zoom = (Math.max(12,Math.min(22,(lvl ? parseInt(lvl[1]) : 18))));
+                jump4326(params[2], params[1], zoom);
+                processed = true;
+            }
         }
         else if(pasteVal.match(regexs.openstreetmapurl)){
             let params = pasteVal.match(/#map=(\d+)\/(-?\d*.\d*)\/(-?\d*.\d*)/);
@@ -422,31 +599,47 @@
             jump4326(params[2], params[1], (Math.max(12,Math.min(22,(parseInt(params[3]))))));
             processed = true;
         }
+        else if(pasteVal.match(regexs.applemapurl)){
+            let params = pasteVal.match(/[?&](?:ll|coordinate|sll|center|q)=(-?\d+\.\d+)(?:%2C|,)\s*(-?\d+\.\d+)/);
+            if(params){
+                let z = pasteVal.match(/[?&]z=(\d+(?:\.\d+)?)/);
+                let zoom = (Math.max(12,Math.min(22,(z ? Math.round(+z[1]) : 18))));
+                jump4326(params[2], params[1], zoom);
+                processed = true;
+            }
+        }
+        else if(pasteVal.match(regexs.yandexurl)){
+            // Yandex puts longitude first. pt= is the pin, ll= is the viewport center
+            let params = pasteVal.match(/[?&]pt=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/) || pasteVal.match(/[?&]ll=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)/);
+            if(params){
+                let z = pasteVal.match(/[?&]z=(\d+(?:\.\d+)?)/);
+                let zoom = (Math.max(12,Math.min(22,(z ? Math.round(+z[1]) : 18))));
+                jump4326(params[1], params[2], zoom);
+                processed = true;
+            }
+        }
+        else if(pasteVal.match(regexs.hereurl)){
+            let params = pasteVal.match(/[?&]map=(-?\d+\.\d+)(?:%2C|,)(-?\d+\.\d+)(?:(?:%2C|,)(\d+(?:\.\d+)?))?/) || pasteVal.match(/here\.com\/l\/(-?\d+\.\d+),(-?\d+\.\d+)/);
+            if(params){
+                let zoom = (Math.max(12,Math.min(22,(params[3] ? Math.round(+params[3]) : 18))));
+                jump4326(params[2], params[1], zoom);
+                processed = true;
+            }
+        }
+        else if(parseOtherMap(pasteVal)){
+            processed = true;
+        }
         else if(pasteVal.match(regexs.ohgo)){
             let params = pasteVal.match(regexs.ohgo);
             jump4326(params[2], params[1], params[3]);
             processed = true;
         }
         else if(pasteVal.match(regexs.pluscodeurl)){
-            let code = pasteVal.match(regexs.pluscodeurl)[1];
-            try{
-                let result = await $.get(`https://plus.codes/api?address=${encodeURIComponent(code)}`);
-                let loc = result.plus_code.geometry.location;
-                jump4326(loc.lng, loc.lat);
-                processed = true;
-            } catch(err){
-                console.log(err);
-            }
+            let code = decodeURIComponent(pasteVal.match(regexs.pluscodeurl)[1]);
+            processed = jumpPlusCode(code);
         }
         else if(pasteVal.match(regexs.pluscode)){ //plus code directly pasted
-            try{
-                let result = await $.get(`https://plus.codes/api?address=${encodeURIComponent(pasteVal)}`);
-                let loc = result.plus_code.geometry.location;
-                jump4326(loc.lng, loc.lat);
-                processed = true;
-            } catch(err){
-                console.log(err);
-            }
+            processed = jumpPlusCode(pasteVal.match(regexs.pluscode)[0]);
         }
         else if(pasteVal.match(regexs.mandrillappurl)){
             let decoded = pasteVal.match(/(?:http(?:s):\/\/)?(?:www\.)?mandrillapp\.com\/(?:.*?\/)?www\.waze\.com[-a-zA-Z0-9@:%_\+,.~#?&\/\/=]*_(.*)/)[1];
@@ -454,27 +647,22 @@
             processed = true;
             parsePaste(`https://www.waze.com/editor/${url}`);
         }
-        else if(pasteVal.match(/\d*\.\d*\.\d*/)){ //Waze Place/mapComment id pasted directly
+        else if(pasteVal.match(regexs.placeid)){ //Waze Place id pasted directly
+            pasteVal = pasteVal.trim();
             const landmark = wmeSDK.DataModel.Venues.getById( { venueId: pasteVal } );
-            const mapcomment = wmeSDK.DataModel.MapComments.getById( { mapCommentId: pasteVal } );
             if (landmark) {
                 wmeSDK.Editing.setSelection( { selection: { ids: [pasteVal], objectType: 'venue' } } )
                 processed = true;
             }
-            else if(mapcomment){
-                wmeSDK.Editing.setSelection( { selection: { ids: [pasteVal], objectType: 'mapComment' } } )
-                processed = true;
-            }
             else{ //use segmentFinder to find the venue, jump there & select
                 try{
-                    let result = await WazeWrap.Util.findVenue(wmeSDK.Settings.getRegionCode(), pasteVal);
+                    let result = await findByHistory(pasteVal, 'venue');
                     if(result){
                         jump4326(result.x, result.y, 18); //jumping to z18 to try and ensure all places are on screen, without zooming out too far
-                        WazeWrap.Model.onModelReady(async function(){
-                            await waitFeaturesLoaded();
+                        if(await waitForObject(() => wmeSDK.DataModel.Venues.getById( { venueId: pasteVal } ))){
                             $(`${searchBoxTarget}`)[0].value = '';
                             wmeSDK.Editing.setSelection( { selection: { ids: [pasteVal], objectType: 'venue' } } )
-                        }, true, this);
+                        }
                     }
                 }
                 catch(err){
@@ -492,21 +680,36 @@
             if (selection.ids.length > 0 ) {
                 wmeSDK.Editing.setSelection( { selection } );
             }
+            else if(segsArr.length === 1 && selectOtherById(segsArr[0].trim())){
+                processed = true;
+            }
             else{
                 //Couldn't find segment(s) - try to locate the first one and then select them all
                 try{
-                    let result = await WazeWrap.Util.findSegment(wmeSDK.Settings.getRegionCode(), segsArr[0]); //await $.get(`https://w-tools.org/api/SegmentFinder?find=${segsArr[0]}`);
+                    let result = await findSegmentById(segsArr[0]);
                     if(result){
                         jump4326(result.x, result.y, 18); //jumping to z18 to try and ensure all segments are on screen, without zooming out too far
-                        WazeWrap.Model.onModelReady(async () =>{
-                            await waitFeaturesLoaded();
+                        if(await waitForObject(() => wmeSDK.DataModel.Segments.getById( { segmentId: +segsArr[0] } ))){
                             for(let i=0; i <segsArr.length; i++) {
                                 const s = wmeSDK.DataModel.Segments.getById( { segmentId: +segsArr[i] } );
                                 if (s) { selection.ids.push(+segsArr[i]); }
                             }
                             $(`${searchBoxTarget}`)[0].value = '';
                             wmeSDK.Editing.setSelection( { selection } );
-                        }, true, this);
+                        }
+                    }
+                    else if(segsArr.length === 1){ //not a segment - could be a node, map comment or restricted driving area somewhere else
+                        const id = segsArr[0].trim();
+                        const otherTypes = ['node', 'mapComment', 'restrictedDrivingArea'];
+                        for(let i=0; i < otherTypes.length; i++){
+                            result = await findByHistory(id, otherTypes[i]);
+                            if(result){
+                                jump4326(result.x, result.y, 18);
+                                if(await waitForObject(() => selectOtherById(id))) //selectOtherById selects it once it has loaded
+                                    $(`${searchBoxTarget}`)[0].value = '';
+                                break;
+                            }
+                        }
                     }
                 }
                 catch(err){
@@ -517,6 +720,176 @@
 
         if(processed)
             setTimeout(function(){$(`${searchBoxTarget}`)[0].value = '';}, 50);
+    }
+
+/* findSegmentById
+   Locates a segment that isn't loaded.  The SDK findSegment checks the data model first and then fetches the segment from the server,
+   so it works anywhere, not just on screen.  Returns the segment's center as { x: lon, y: lat }, or null if it can't be found.
+*/
+    async function findSegmentById(segmentId){
+        try{
+            const seg = await wmeSDK.DataModel.Segments.findSegment( { segmentId: +segmentId } );
+            if(!seg?.geometry)
+                return null;
+            const center = turf.centroid(seg.geometry).geometry.coordinates;
+            return { x: center[0], y: center[1] };
+        } catch(err){ //throws InvalidStateError if the segment doesn't exist
+            console.log(err);
+            return null;
+        }
+    }
+
+/* findByHistory
+   There is no SDK method to fetch a place, node, map comment or restricted driving area that isn't loaded, so this pulls the object's
+   edit history and looks for a transaction that carries its geometry - the ADD, or any later UPDATE that moved it.  Transactions come
+   back newest first, so the first geometry found is the current location.  Older objects may not have their ADD recorded, and only the
+   first page of history is checked, so this returns null if no geometry is found.
+   objectType: 'venue', 'node', 'mapComment' or 'restrictedDrivingArea'
+*/
+    async function findByHistory(objectId, objectType){
+        const region = wmeSDK.Settings.getRegionCode();
+        const prefix = (region === 'usa') ? '' : `${region}-`;
+        try{
+            const history = await $.get(`${location.origin}/${prefix}Descartes/app/ElementHistory?objectID=${encodeURIComponent(objectId)}&objectType=${objectType}`);
+            const transactions = history?.transactions?.objects || [];
+            for(let i=0; i < transactions.length; i++){
+                const changes = transactions[i].objects || [];
+                for(let j=0; j < changes.length; j++){
+                    if(changes[j].objectType === objectType && String(changes[j].objectID) === String(objectId) && changes[j].newValue?.geometry){
+                        const center = turf.centroid(changes[j].newValue.geometry).geometry.coordinates;
+                        return { x: center[0], y: center[1] };
+                    }
+                }
+            }
+        } catch(err){
+            console.log(err);
+        }
+        return null;
+    }
+
+/* selectOtherById
+   A plain number that isn't a loaded segment could be a node, map comment or restricted driving area - they all use numeric IDs.
+   Checks each type among the loaded objects and selects the first match.  These can't be located off screen like
+   segments/places can with WazeWrap, so the object has to be loaded already.
+*/
+    function selectOtherById(id){
+        const lookups = [
+            { objectType: 'node', get: () => wmeSDK.DataModel.Nodes.getById( { nodeId: +id } ), selId: +id },
+            { objectType: 'mapComment', get: () => wmeSDK.DataModel.MapComments.getById( { mapCommentId: id } ), selId: id },
+            { objectType: 'restrictedDrivingArea', get: () => wmeSDK.DataModel.RestrictedDrivingAreas.getById( { restrictedDrivingAreaId: +id } ), selId: +id },
+        ];
+        for(let i=0; i < lookups.length; i++){
+            let obj = null;
+            try{
+                obj = lookups[i].get();
+            } catch(err){ //SDK throws for some types rather than returning null - treat as not found
+                obj = null;
+            }
+            if(obj){
+                wmeSDK.Editing.setSelection( { selection: { ids: [lookups[i].selId], objectType: lookups[i].objectType } } );
+                return true;
+            }
+        }
+        return false;
+    }
+
+/* decodePlusCode
+   Decodes an Open Location Code (Plus Code) locally - no call to the plus.codes API.
+   Full codes have 8 characters before the +. Short codes (2, 4 or 6 before the +) are missing their leading
+   characters, so those are taken from the current map center and the result is moved to the nearest match.
+   Returns { lat, lon, zoom } for the center of the code area, or null if it isn't a valid code.
+*/
+    const olcAlphabet = '23456789CFGHJMPQRVWX';
+    const olcPairRes = [20, 1, 0.05, 0.0025, 0.000125];
+    function decodePlusCode(code){
+        code = code.trim().toUpperCase();
+        const sepIndex = code.indexOf('+');
+        if(sepIndex < 2 || sepIndex > 8 || sepIndex % 2 === 1)
+            return null;
+        const digits = code.replace('+', '');
+        for(let i=0; i < digits.length; i++){
+            if(olcAlphabet.indexOf(digits[i]) === -1)
+                return null;
+        }
+
+        const padding = 8 - sepIndex; // number of leading characters missing from a short code
+        let lat = -90, lon = -180, refLat, refLon;
+        if(padding > 0){
+            const extent = wmeSDK.Map.getMapExtent(); // [left, bottom, right, top]
+            refLat = (extent[1] + extent[3]) / 2;
+            refLon = (extent[0] + extent[2]) / 2;
+            const res = olcPairRes[padding/2 - 1];
+            lat = Math.floor((refLat + 90) / res) * res - 90;
+            lon = Math.floor((refLon + 180) / res) * res - 180;
+        }
+
+        // pair section - alternating lat/lon digits, each pair 20x finer than the last
+        let latRes = 0, lonRes = 0;
+        const pairCount = Math.min(digits.length, 10 - padding);
+        for(let i=0; i < pairCount; i++){
+            const pos = i + padding;
+            const res = olcPairRes[Math.floor(pos/2)];
+            const val = olcAlphabet.indexOf(digits[i]);
+            if(pos % 2 === 0){ lat += val * res; latRes = res; }
+            else { lon += val * res; lonRes = res; }
+        }
+
+        // grid section - each digit splits the area into 5 rows x 4 columns
+        let gLat = olcPairRes[4], gLon = olcPairRes[4];
+        for(let i=pairCount; i < digits.length; i++){
+            const val = olcAlphabet.indexOf(digits[i]);
+            gLat /= 5;
+            gLon /= 4;
+            lat += Math.floor(val / 4) * gLat;
+            lon += (val % 4) * gLon;
+            latRes = gLat;
+            lonRes = gLon;
+        }
+
+        lat += latRes / 2;
+        lon += lonRes / 2;
+
+        if(padding > 0){ // short code - shift to the area closest to the map center
+            const res = olcPairRes[padding/2 - 1];
+            const half = res / 2;
+            if(lat > refLat + half && lat - res >= -90) lat -= res;
+            else if(lat < refLat - half && lat + res <= 90) lat += res;
+            if(lon > refLon + half) lon -= res;
+            else if(lon < refLon - half) lon += res;
+        }
+
+        lat = Math.max(-90, Math.min(90, lat));
+        if(lon > 180) lon -= 360;
+        else if(lon < -180) lon += 360;
+
+        const length = digits.length + padding;
+        const zoom = length >= 10 ? 18 : (length >= 8 ? 16 : 12);
+        return { lat, lon, zoom };
+    }
+
+    function jumpPlusCode(code){
+        const loc = decodePlusCode(code);
+        if(!loc)
+            return false;
+        jump4326(loc.lon, loc.lat, loc.zoom);
+        return true;
+    }
+
+/* waitForObject
+   After jumping to an object that wasn't loaded, polls until it shows up in the data model.  waitFeaturesLoaded can resolve before the
+   Features request for the new area has even started, so checking for the object itself is more reliable.
+   check: function that returns the object (or true) once it's loaded.  Resolves true when found, false after ~10 seconds.
+*/
+    async function waitForObject(check) {
+        for(let count = 1; count <= 100; count++){
+            try{
+                if(check())
+                    return true;
+            } catch(err){ } //SDK getById can throw for objects that aren't loaded yet
+            await new Promise(r => setTimeout(r, 100));
+        }
+        console.warn('ESrch - timeout waiting for object to load');
+        return false;
     }
 
 /* waitFeaturesLoaded
